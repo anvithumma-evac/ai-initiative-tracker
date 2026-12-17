@@ -10,8 +10,12 @@ export const SESSION = "tracker_session";
 export const SESSION_SECONDS = 7 * 86400;
 export const allowedDomain = () => (process.env.ALLOWED_EMAIL_DOMAIN || "evidenceaction.org").toLowerCase();
 export const authConfigured = () => !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.AUTH_SECRET);
+// shortcut: demo sign-in for showing the site before Google keys exist. DEMO_LOGIN=1 lets anyone who reaches
+// the site pick "AI team" or "requester", so keep Vercel Authentication on. Turns itself off once Google keys are set.
+export const demoLogin = () => process.env.DEMO_LOGIN === "1" && !!process.env.AUTH_SECRET && !(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+export const demoEmail = (role: "team" | "requester") => `demo.${role}@${allowedDomain()}`;
 /** AI team member? On a dev machine without sign-in settings the stand-in user counts as team. */
-export const teamUser = (email: string) => isTeam(email) || (!authConfigured() && email === "local@dev");
+export const teamUser = (email: string) => isTeam(email) || (!authConfigured() && email === "local@dev") || (demoLogin() && email === demoEmail("team"));
 export const secureCookies = () => process.env.NODE_ENV === "production";
 
 const sign = (v: string) => createHmac("sha256", process.env.AUTH_SECRET!).update(v).digest("base64url");
@@ -33,7 +37,7 @@ export function siteOrigin(req: Request) {
  * (so it still runs locally), nobody in production (fails closed).
  */
 export async function currentUser(): Promise<string | null> {
-  if (!authConfigured()) return process.env.NODE_ENV === "production" ? null : process.env.DEV_USER?.toLowerCase() || "local@dev"; // DEV_USER: try the requester view locally
+  if (!authConfigured() && !demoLogin()) return process.env.NODE_ENV === "production" ? null : process.env.DEV_USER?.toLowerCase() || "local@dev"; // DEV_USER: try the requester view locally
   const raw = (await cookies()).get(SESSION)?.value;
   const [body, mac] = raw?.split(".") ?? [];
   if (!body || !mac) return null;
@@ -41,6 +45,7 @@ export async function currentUser(): Promise<string | null> {
   if (want.length !== got.length || !timingSafeEqual(want, got)) return null;
   try {
     const { email, exp } = JSON.parse(Buffer.from(body, "base64url").toString()) as { email: string; exp: number };
+    if (!demoLogin() && (email === demoEmail("team") || email === demoEmail("requester"))) return null; // demo cookies stop working with demo mode
     return exp > Date.now() / 1000 && email.endsWith(`@${allowedDomain()}`) ? email : null;
   } catch { return null; }
 }

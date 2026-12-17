@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { demoLogin } from "@/lib/auth";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -10,7 +11,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        {demoLogin() && <p role="note" style={{ margin: 0, padding: "6px 16px", background: "#fff3cd", fontSize: 13, textAlign: "center" }}>Demo sign-in: these are test accounts, not real Google sign-in.</p>}
+        {children}
+      </body>
     </html>
   );
 }

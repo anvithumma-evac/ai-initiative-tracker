@@ -1,4 +1,4 @@
-import { allowedDomain, authConfigured } from "@/lib/auth";
+import { allowedDomain, authConfigured, demoLogin } from "@/lib/auth";
 
 const MESSAGES: Record<string, string> = {
   domain: `That account isn't an @${allowedDomain()} account. Sign in with your Evidence Action Google account.`,
@@ -20,6 +20,11 @@ export default function SignIn({ error }: { error?: string }) {
         {error && MESSAGES[error] && <p className="banner" role="alert">{MESSAGES[error]}</p>}
         {authConfigured()
           ? <p><a className="btn primary" href="/api/auth/login">Sign in with Google</a></p>
+          : demoLogin()
+          ? <form method="post" action="/api/auth/demo" style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+              <button className="btn primary" type="submit" name="role" value="team">Continue as AI team (demo)</button>
+              <button className="btn" type="submit" name="role" value="requester">Continue as requester (demo)</button>
+            </form>
           : <p className="banner">Sign-in isn&apos;t set up yet. Add GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and AUTH_SECRET.</p>}
       </main>
       <div className="foot" aria-hidden="true" />

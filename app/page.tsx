@@ -1,6 +1,6 @@
 import RequestPage from "@/components/RequestPage";
 import SignIn from "@/components/SignIn";
-import { authConfigured, currentUser, teamUser } from "@/lib/auth";
+import { authConfigured, currentUser, demoLogin, teamUser } from "@/lib/auth";
 import { getTrackerData } from "@/lib/data";
 import { forRequester } from "@/lib/requestForm";
 
@@ -16,5 +16,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
   const teams = uniq(data.initiatives.map((i) => i.team));
   const countries = data.categories.country ?? uniq(data.initiatives.flatMap((i) => i.country.split(/[,;/]/)));
   // Only this person's own requests are sent to the browser.
-  return <RequestPage teams={teams} countries={countries} email={user} mine={forRequester(data.requests, data.decisions, user)} canSave={data.storeReady} isTeam={teamUser(user)} signOut={authConfigured()} />;
+  return <RequestPage teams={teams} countries={countries} email={user} mine={forRequester(data.requests, data.decisions, user)} canSave={data.storeReady} isTeam={teamUser(user)} signOut={authConfigured() || demoLogin()} />;
 }

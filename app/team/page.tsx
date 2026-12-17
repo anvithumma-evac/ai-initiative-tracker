@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import SignIn from "@/components/SignIn";
 import Tracker from "@/components/Tracker";
-import { authConfigured, currentUser, teamUser } from "@/lib/auth";
+import { authConfigured, currentUser, demoLogin, teamUser } from "@/lib/auth";
 import { getTrackerData } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
@@ -11,5 +11,5 @@ export default async function TeamPage() {
   const user = await currentUser();
   if (!user) return <SignIn />;
   if (!teamUser(user)) redirect("/");
-  return <Tracker data={await getTrackerData()} signedInAs={authConfigured() ? user : undefined} />;
+  return <Tracker data={await getTrackerData()} signedInAs={authConfigured() || demoLogin() ? user : undefined} />;
 }
