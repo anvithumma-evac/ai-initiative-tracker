@@ -1,4 +1,5 @@
 import { allowedDomain, authConfigured, demoLogin } from "@/lib/auth";
+import { PasswordInput } from "./ui";
 
 const MESSAGES: Record<string, string> = {
   password: "That email or password didn't work. Check both and try again.",
@@ -28,7 +29,7 @@ export default function SignIn({ error }: { error?: string }) {
                 <input className="input" name="email" type="email" required autoComplete="username" placeholder={`you@${allowedDomain()}`} />
               </label>
               <label className="lab">Team password
-                <input className="input" name="password" type="password" required autoComplete="current-password" />
+                <PasswordInput name="password" />
               </label>
               <div><button className="btn primary" type="submit">Sign in</button></div>
               <p className="note">Temporary team password. Google sign-in replaces it soon.</p>

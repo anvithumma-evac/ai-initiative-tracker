@@ -62,7 +62,19 @@ export function UserMenu({ email, links, signOut }: { email?: string; links: { h
   );
 }
 
-const HEART = "M12 21s-7.5-4.6-9.6-9.1C.9 8.6 3 5 6.6 5c2.1 0 3.6 1.2 5.4 3.1C13.8 6.2 15.3 5 17.4 5 21 5 23.1 8.6 21.6 11.9 19.5 16.4 12 21 12 21z";
+/** Password field with a Show/Hide button, so people can check what they typed. */
+export function PasswordInput({ name, autoComplete = "current-password" }: { name: string; autoComplete?: string }) {
+  const [shown, setShown] = useState(false);
+  const id = useId();
+  return (
+    <span className="pw">
+      <input id={id} className="input" name={name} type={shown ? "text" : "password"} required autoComplete={autoComplete} autoCapitalize="off" spellCheck={false} />
+      <button type="button" className="pw-toggle" aria-controls={id} aria-pressed={shown} onClick={() => setShown(!shown)}>{shown ? "Hide" : "Show"}</button>
+    </span>
+  );
+}
+
+const HEART ="M12 21s-7.5-4.6-9.6-9.1C.9 8.6 3 5 6.6 5c2.1 0 3.6 1.2 5.4 3.1C13.8 6.2 15.3 5 17.4 5 21 5 23.1 8.6 21.6 11.9 19.5 16.4 12 21 12 21z";
 
 /** Heart that fills with liquid when switched on and drains when switched off (liquid heart). */
 export function LiquidHeart({ on, onChange, label }: { on: boolean; onChange: () => void; label: string }) {

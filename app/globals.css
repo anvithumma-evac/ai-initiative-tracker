@@ -259,6 +259,10 @@ button.stat:not(.accent):hover, .card:hover { box-shadow: 0 6px 16px rgba(32, 37
 
 .urgent { color: #9b0050; font-weight: 500; }
 .signin { display: grid; gap: 16px; max-width: 400px; }
+.pw { position: relative; display: block; }
+.pw .input { width: 100%; padding-right: 72px; }
+.pw-toggle { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); appearance: none; border: 0; background: var(--ea-cool-gray); padding: 6px 12px; border-radius: 50px; font: 500 12px var(--font-head); text-transform: uppercase; letter-spacing: .06em; color: var(--ea-ink); }
+.pw-toggle:hover { background: var(--ea-blue); }
 .editform { display: grid; gap: 14px; margin: 20px 0; }
 .lab textarea.input { font: 400 15px var(--font-body); text-transform: none; letter-spacing: 0; color: var(--ea-ink); }
 
