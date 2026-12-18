@@ -1,11 +1,17 @@
 import { NextResponse } from "next/server";
-import { SESSION, SESSION_SECONDS, demoEmail, demoLogin, makeSession, secureCookies, siteOrigin } from "@/lib/auth";
+import { SESSION, SESSION_SECONDS, demoLogin, demoRequester, makeSession, passwordOk, secureCookies, siteOrigin } from "@/lib/auth";
+import { isTeam } from "@/lib/roles";
 
-// Demo sign-in (DEMO_LOGIN=1, no Google keys yet): sign in as the demo AI team member or the demo requester.
+// Team-password sign-in (DEMO_LOGIN=1 and TEAM_PASSWORD, no Google keys yet).
 export async function POST(req: Request) {
   if (!demoLogin()) return new Response("Not found", { status: 404 });
-  const role = (await req.formData().catch(() => null))?.get("role") === "team" ? "team" : "requester";
-  const res = NextResponse.redirect(new URL(role === "team" ? "/team" : "/", siteOrigin(req)), 303);
-  res.cookies.set(SESSION, makeSession(demoEmail(role)), { httpOnly: true, sameSite: "lax", secure: secureCookies(), maxAge: SESSION_SECONDS, path: "/" });
+  const form = await req.formData().catch(() => null);
+  const email = String(form?.get("email") ?? "").toLowerCase();
+  const known = isTeam(email) || email === demoRequester();
+  if (!known || !passwordOk(String(form?.get("password") ?? ""))) {
+    return NextResponse.redirect(new URL("/?error=password", siteOrigin(req)), 303);
+  }
+  const res = NextResponse.redirect(new URL(isTeam(email) ? "/team" : "/", siteOrigin(req)), 303);
+  res.cookies.set(SESSION, makeSession(email), { httpOnly: true, sameSite: "lax", secure: secureCookies(), maxAge: SESSION_SECONDS, path: "/" });
   return res;
 }

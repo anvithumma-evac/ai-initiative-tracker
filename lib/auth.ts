@@ -10,15 +10,24 @@ export const SESSION = "tracker_session";
 export const SESSION_SECONDS = 7 * 86400;
 export const allowedDomain = () => (process.env.ALLOWED_EMAIL_DOMAIN || "evidenceaction.org").toLowerCase();
 export const authConfigured = () => !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.AUTH_SECRET);
-// shortcut: demo sign-in for showing the site before Google keys exist. DEMO_LOGIN=1 lets anyone who reaches
-// the site pick "AI team" or "requester", so keep Vercel Authentication on. Turns itself off once Google keys are set.
-export const demoLogin = () => process.env.DEMO_LOGIN === "1" && !!process.env.AUTH_SECRET && !(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
-export const demoEmail = (role: "team" | "requester") => `demo.${role}@${allowedDomain()}`;
+// shortcut: team-password sign-in until Google keys exist. DEMO_LOGIN=1 plus TEAM_PASSWORD: pick a TEAM_EMAILS
+// name (or the test requester) and type the shared password. Anyone with the password can pick any name.
+// Turns itself off once Google keys are set.
+export const demoLogin = () => process.env.DEMO_LOGIN === "1" && !!process.env.AUTH_SECRET && !!process.env.TEAM_PASSWORD && !(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+export const demoRequester = () => `demo.requester@${allowedDomain()}`;
 /** AI team member? On a dev machine without sign-in settings the stand-in user counts as team. */
-export const teamUser = (email: string) => isTeam(email) || (!authConfigured() && email === "local@dev") || (demoLogin() && email === demoEmail("team"));
+export const teamUser = (email: string) => isTeam(email) || (!authConfigured() && email === "local@dev");
 export const secureCookies = () => process.env.NODE_ENV === "production";
 
-const sign = (v: string) => createHmac("sha256", process.env.AUTH_SECRET!).update(v).digest("base64url");
+// In password mode the password is part of the key, so changing it (or switching to Google) signs everyone out.
+const sign = (v: string) =>
+  createHmac("sha256", process.env.AUTH_SECRET! + (demoLogin() ? "\0" + process.env.TEAM_PASSWORD : "")).update(v).digest("base64url");
+
+/** Constant-time check of the shared team password. */
+export function passwordOk(given: string) {
+  const want = createHmac("sha256", "pw").update(process.env.TEAM_PASSWORD ?? "").digest();
+  return !!process.env.TEAM_PASSWORD && timingSafeEqual(want, createHmac("sha256", "pw").update(given).digest());
+}
 
 export function makeSession(email: string) {
   const body = Buffer.from(JSON.stringify({ email, exp: Math.floor(Date.now() / 1000) + SESSION_SECONDS })).toString("base64url");
@@ -45,7 +54,6 @@ export async function currentUser(): Promise<string | null> {
   if (want.length !== got.length || !timingSafeEqual(want, got)) return null;
   try {
     const { email, exp } = JSON.parse(Buffer.from(body, "base64url").toString()) as { email: string; exp: number };
-    if (!demoLogin() && (email === demoEmail("team") || email === demoEmail("requester"))) return null; // demo cookies stop working with demo mode
     return exp > Date.now() / 1000 && email.endsWith(`@${allowedDomain()}`) ? email : null;
   } catch { return null; }
 }

@@ -1,6 +1,8 @@
-import { allowedDomain, authConfigured, demoLogin } from "@/lib/auth";
+import { allowedDomain, authConfigured, demoLogin, demoRequester } from "@/lib/auth";
+import { teamEmails } from "@/lib/roles";
 
 const MESSAGES: Record<string, string> = {
+  password: "That name or password didn't work. Please try again.",
   domain: `That account isn't an @${allowedDomain()} account. Sign in with your Evidence Action Google account.`,
   failed: "Sign-in didn't work. Please try again.",
 };
@@ -21,9 +23,18 @@ export default function SignIn({ error }: { error?: string }) {
         {authConfigured()
           ? <p><a className="btn primary" href="/api/auth/login">Sign in with Google</a></p>
           : demoLogin()
-          ? <form method="post" action="/api/auth/demo" style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-              <button className="btn primary" type="submit" name="role" value="team">Continue as AI team (demo)</button>
-              <button className="btn" type="submit" name="role" value="requester">Continue as requester (demo)</button>
+          ? <form method="post" action="/api/auth/demo" style={{ display: "grid", gap: 12, maxWidth: 360 }}>
+              <label className="lab">Your name
+                <select className="select" name="email" required defaultValue="">
+                  <option value="" disabled>Choose…</option>
+                  {teamEmails().map((e) => <option key={e} value={e}>{e}</option>)}
+                  <option value={demoRequester()}>Test requester (shows the requester view)</option>
+                </select>
+              </label>
+              <label className="lab">Team password
+                <input className="input" name="password" type="password" required autoComplete="current-password" />
+              </label>
+              <button className="btn primary" type="submit">Sign in</button>
             </form>
           : <p className="banner">Sign-in isn&apos;t set up yet. Add GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and AUTH_SECRET.</p>}
       </main>
