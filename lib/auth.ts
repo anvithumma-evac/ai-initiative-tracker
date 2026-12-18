@@ -7,7 +7,7 @@ import { isTeam } from "./roles";
 // Needs GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and AUTH_SECRET (a long random string).
 
 export const SESSION = "tracker_session";
-export const SESSION_SECONDS = 7 * 86400;
+export const SESSION_SECONDS = 12 * 3600; // sign in again after 12 hours
 export const allowedDomain = () => (process.env.ALLOWED_EMAIL_DOMAIN || "evidenceaction.org").toLowerCase();
 export const authConfigured = () => !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.AUTH_SECRET);
 // shortcut: team-password sign-in until Google keys exist. DEMO_LOGIN=1 plus TEAM_PASSWORD: type a TEAM_EMAILS
