@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { MyRequest } from "@/lib/requestForm";
+import { UserMenu } from "./ui";
 import { REGIONS } from "@/lib/types";
 
 const STATUS: Record<MyRequest["status"], string> = { pending: "Waiting for review", approved: "Approved", rejected: "Not taken forward", hold: "On hold" };
@@ -34,8 +35,7 @@ export default function RequestPage({ teams, countries, email, mine, canSave, is
         <img className="logo" src="/horizontal-lockup.png" alt="Evidence Action" />
         <span className="crumb">AI initiative tracker</span>
         <div className="who">
-          {isTeam && <a className="close" href="/team">Team view</a>}
-          {signOut && <form method="post" action="/api/auth/logout">{email}<button className="close" type="submit">Sign out</button></form>}
+          <UserMenu email={signOut ? email : undefined} links={isTeam ? [{ href: "/team", label: "Team view" }] : []} signOut={signOut} />
         </div>
       </div></div></header>
       <main className="shell">
@@ -60,7 +60,7 @@ export default function RequestPage({ teams, countries, email, mine, canSave, is
             <label className="lab wide">Example file (optional, PDF or Word .docx, up to 4 MB)<input id="example-file" className="input" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setSent(false); }} /></label>
           </div>
           <div className="decide">
-            <button className="btn primary" type="submit" disabled={busy || !canSave}>{busy ? "Sending" : "Send request"}</button>
+            <button className="btn primary prog" type="submit" data-state={busy ? "busy" : sent ? "done" : "idle"} disabled={busy || !canSave}>{busy ? "Sending" : sent ? "Sent ✓" : "Send request"}</button>
             {sent && <span className="note" role="status">Sent. It appears below.</span>}
             {err && <span className="err" role="alert">{err}</span>}
           </div>

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { HoldButton, LiquidHeart, Switch, UserMenu, useFavorites } from "./ui";
 import { toCsv } from "@/lib/csv";
 import { digestText } from "@/lib/digest";
 import { daysWaiting, effectiveInitiatives, similar, submittedTime } from "@/lib/merge";
@@ -35,6 +36,18 @@ export default function Tracker({ data, signedInAs }: { data: TrackerData; signe
   }
 
   const open = items.find((i) => i.id === openId) || null;
+  const { favs, toggle: toggleFav } = useFavorites();
+
+  // The pill behind the selected tab glides to the newly selected one (tap pill glide).
+  const tabs = useRef<HTMLElement>(null), pill = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const place = () => {
+      const t = tabs.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+      if (t && pill.current) { pill.current.style.left = `${t.offsetLeft}px`; pill.current.style.width = `${t.offsetWidth}px`; }
+    };
+    place(); window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [view, pending.length]);
 
   return (
     <>
@@ -45,11 +58,11 @@ export default function Tracker({ data, signedInAs }: { data: TrackerData; signe
             <img className="logo" src="/horizontal-lockup.png" alt="Evidence Action" />
             <span className="crumb">AI initiative tracker</span>
             <div className="who">
-              <a className="close" href="/">Request form</a>
-              {signedInAs && <form method="post" action="/api/auth/logout">{signedInAs}<button className="close" type="submit">Sign out</button></form>}
+              <UserMenu email={signedInAs} links={[{ href: "/", label: "Request form" }]} signOut={!!signedInAs} />
             </div>
           </div>
-          <nav className="tabs" role="tablist" aria-label="Sections">
+          <nav className="tabs" role="tablist" aria-label="Sections" ref={tabs}>
+            <span className="tab-pill" ref={pill} aria-hidden="true" />
             {VIEWS.map(([v, label]) => (
               <button key={v} className="tab" role="tab" aria-selected={view === v} onClick={() => go(v)}>
                 {label}{v === "review" && pending.length > 0 && <span className="badge">{pending.length}</span>}
@@ -64,14 +77,14 @@ export default function Tracker({ data, signedInAs }: { data: TrackerData; signe
           <span className={data.storeReady && !data.storeError ? "on" : "off"}>{data.storeError ? "Read only: saved decisions couldn't load, refresh to retry" : data.storeReady ? "Changes are shared with the team" : "Read only: saving not set up"}</span>
         </div>
         {view === "overview" && <Overview items={items} pending={pending.length} go={go} />}
-        {view === "board" && <Board items={items} countries={data.categories.country} onOpen={setOpenId} />}
+        {view === "board" && <Board items={items} countries={data.categories.country} onOpen={setOpenId} favs={favs} />}
         {view === "matrix" && <Matrix items={items} onOpen={setOpenId} />}
         {view === "landscape" && <Landscape items={items} onOpen={setOpenId} />}
         {view === "digest" && <Digest data={data} items={items} />}
         {view === "review" && <Review data={data} pending={pending} items={items} post={post} onOpen={setOpenId} />}
       </main>
       <div className="foot" aria-hidden="true" />
-      {open && <Drawer item={open} data={data} items={items} onClose={() => setOpenId(null)} onOpen={setOpenId} post={post} />}
+      {open && <Drawer item={open} data={data} items={items} onClose={() => setOpenId(null)} onOpen={setOpenId} post={post} fav={favs.has(open.id)} onFav={() => toggleFav(open.id)} />}
     </>
   );
 }
@@ -104,13 +117,13 @@ function Overview({ items, pending, go }: { items: Initiative[]; pending: number
 
 // Region and stage lists stay fixed: the app maps the sheet's values onto them (e.g. Asia -> India, Pod -> Piloting).
 // Countries come from the Brain's Categories tab, or from the initiatives themselves when it isn't live.
-function Board({ items, countries, onOpen }: { items: Initiative[]; countries?: string[]; onOpen: (id: string) => void }) {
-  const [q, setQ] = useState(""), [region, setRegion] = useState("all"), [family, setFamily] = useState("all"), [country, setCountry] = useState("all");
+function Board({ items, countries, onOpen, favs }: { items: Initiative[]; countries?: string[]; onOpen: (id: string) => void; favs: Set<string> }) {
+  const [q, setQ] = useState(""), [region, setRegion] = useState("all"), [family, setFamily] = useState("all"), [country, setCountry] = useState("all"), [favOnly, setFavOnly] = useState(false);
   const [limit, setLimit] = useState<Record<string, number>>({});
   const families = useMemo(() => [...new Set(items.map((i) => i.family).filter(Boolean))].sort(), [items]);
   const countryList = useMemo(() => countries ?? [...new Set(items.flatMap((i) => i.country.split(/[,;/]/).map((c) => c.trim())).filter(Boolean))].sort(), [countries, items]);
   const shown = items.filter((i) =>
-    (region === "all" || i.region === region) && (family === "all" || i.family === family) &&
+    (!favOnly || favs.has(i.id)) && (region === "all" || i.region === region) && (family === "all" || i.family === family) &&
     (country === "all" || i.country.toLowerCase().includes(country.toLowerCase())) &&
     (!q || `${i.title} ${i.description} ${i.team} ${i.owner ?? ""}`.toLowerCase().includes(q.toLowerCase())));
   return (
@@ -118,7 +131,7 @@ function Board({ items, countries, onOpen }: { items: Initiative[]; countries?: 
       <p className="eyebrow">Initiatives</p>
       <h1>The <strong>board</strong></h1>
       <div className="toolbar">
-        <input className="input" type="search" placeholder="Search initiatives, teams, owners" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
+        <input className="input search-x" type="search" placeholder="Search initiatives, teams, owners" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
         <select className="select" value={region} onChange={(e) => setRegion(e.target.value)} aria-label="Region">
           <option value="all">All regions</option>{REGIONS.map((r) => <option key={r}>{r}</option>)}
         </select>
@@ -128,6 +141,7 @@ function Board({ items, countries, onOpen }: { items: Initiative[]; countries?: 
         <select className="select" value={country} onChange={(e) => setCountry(e.target.value)} aria-label="Country">
           <option value="all">All countries</option>{countryList.map((c) => <option key={c}>{c}</option>)}
         </select>
+        <Switch checked={favOnly} onChange={setFavOnly}>Favorites only</Switch>
         <span className="count">{shown.length} of {items.length} shown</span>
       </div>
       <div className="board">
@@ -138,7 +152,7 @@ function Board({ items, countries, onOpen }: { items: Initiative[]; countries?: 
               <div className="col-head"><span className={`dot ${s.toLowerCase()}`} />{s}<span className="col-n">{col.length}</span></div>
               {col.slice(0, n).map((i) => (
                 <button className="card" key={i.id} onClick={() => onOpen(i.id)}>
-                  <h3>{i.title}</h3>
+                  <h3>{i.title}{favs.has(i.id) && <span className="fav-mark" aria-label="Favorite"> ♥</span>}</h3>
                   <div className="meta">{i.team}{i.owner ? ` · ${i.owner}` : ""}</div>
                   <div className="tags"><span className={`reg ${regClass(i.region)}`}>{i.region}</span>{i.family && <span className="tag">{i.family}</span>}{i.fromRequest && <span className="tag">Request</span>}</div>
                 </button>
@@ -219,7 +233,7 @@ function Landscape({ items, onOpen }: { items: Initiative[]; onOpen: (id: string
       <p className="eyebrow">Landscape</p>
       <h1>Where the <strong>work is</strong></h1>
       <p className="lede">Idea families down the side, regions across the top. Families with work in several regions are the best places to share or reuse.</p>
-      <div className="chips"><button aria-pressed={crossOnly} onClick={() => setCrossOnly(!crossOnly)}>Only families in more than one region</button></div>
+      <div className="chips"><Switch checked={crossOnly} onChange={setCrossOnly}>Only families in more than one region</Switch></div>
       <div className="tablewrap"><table className="ls">
         <thead><tr><th>Idea family</th>{regions.map((r) => <th key={r}>{r}</th>)}</tr></thead>
         <tbody>
@@ -264,14 +278,14 @@ function Review({ data, pending, items, post, onOpen }: { data: TrackerData; pen
 function ReqCard({ r, data, items, post, onOpen }: { r: RequestItem; data: TrackerData; items: Initiative[]; post: (u: string, b: unknown, m?: string) => Promise<void>; onOpen: (id: string) => void }) {
   const dec = data.decisions[r.id];
   const [owner, setOwner] = useState(""), [effort, setEffort] = useState<Rating | "">(""), [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const [busy, setBusy] = useState(""), [err, setErr] = useState(""); // busy: the action in flight, "" when idle
   const days = daysWaiting(r), dups = useMemo(() => similar(r, items, 3), [r, items]);
   const act = async (status: string) => {
-    setBusy(true); setErr("");
+    setBusy(status); setErr("");
     try { await post("/api/decisions", { requestId: r.id, status, owner, effort, note }); } catch (e) { setErr((e as Error).message); }
-    setBusy(false);
+    setBusy("");
   };
-  const undo = async () => { setBusy(true); try { await post(`/api/decisions?id=${encodeURIComponent(r.id)}`, null, "DELETE"); } catch (e) { setErr((e as Error).message); } setBusy(false); };
+  const undo = async () => { setBusy("undo"); try { await post(`/api/decisions?id=${encodeURIComponent(r.id)}`, null, "DELETE"); } catch (e) { setErr((e as Error).message); } setBusy(""); };
   return (
     <article className="req">
       <div className="req-top">
@@ -291,16 +305,16 @@ function ReqCard({ r, data, items, post, onOpen }: { r: RequestItem; data: Track
       {dec ? (
         <div className="decide">
           <span><strong>{dec.status === "approved" ? `Approved, owner ${dec.owner}` : dec.status === "rejected" ? "Rejected" : "On hold"}</strong>{dec.note ? ` · ${dec.note}` : ""}</span>
-          <button className="btn" onClick={undo} disabled={busy || !data.storeReady}>Undo</button>
+          <button className="btn" onClick={undo} disabled={!!busy || !data.storeReady}>Undo</button>
         </div>
       ) : (
         <div className="decide">
           <label className="lab">Owner<input className="input" value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="Who will own it" /></label>
           <div className="lab">Effort<div className="seg" role="group" aria-label="Effort">{RATINGS.map((x) => <button key={x} aria-pressed={effort === x} onClick={() => setEffort(x)}>{x}</button>)}</div></div>
           <label className="lab" style={{ flex: "1 1 200px" }}>Note<input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Reason, or why it's on hold" /></label>
-          <button className="btn primary" disabled={busy || !data.storeReady || !owner.trim() || !effort} onClick={() => act("approved")}>Approve</button>
-          <button className="btn" disabled={busy || !data.storeReady} onClick={() => act("rejected")}>Reject</button>
-          <button className="btn" disabled={busy || !data.storeReady} onClick={() => act("hold")}>Hold</button>
+          <button className="btn primary prog" data-state={busy === "approved" ? "busy" : "idle"} disabled={!!busy || !data.storeReady || !owner.trim() || !effort} onClick={() => act("approved")}>{busy === "approved" ? "Approving" : "Approve"}</button>
+          <HoldButton disabled={!!busy || !data.storeReady} onConfirm={() => act("rejected")}>Hold to reject</HoldButton>
+          <button className="btn" disabled={!!busy || !data.storeReady} onClick={() => act("hold")}>Put on hold</button>
           {(!owner.trim() || !effort) && <span className="note">Add an owner and effort to approve.</span>}
           {err && <span className="err" role="status">{err}</span>}
         </div>
@@ -309,7 +323,7 @@ function ReqCard({ r, data, items, post, onOpen }: { r: RequestItem; data: Track
   );
 }
 
-function Drawer({ item, data, items, onClose, onOpen, post }: { item: Initiative; data: TrackerData; items: Initiative[]; onClose: () => void; onOpen: (id: string) => void; post: (u: string, b: unknown) => Promise<void> }) {
+function Drawer({ item, data, items, onClose, onOpen, post, fav, onFav }: { item: Initiative; data: TrackerData; items: Initiative[]; onClose: () => void; onOpen: (id: string) => void; post: (u: string, b: unknown) => Promise<void>; fav: boolean; onFav: () => void }) {
   const [err, setErr] = useState("");
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
   // Clicking the selected option again resets it to the Brain's value.
@@ -323,7 +337,7 @@ function Drawer({ item, data, items, onClose, onOpen, post }: { item: Initiative
     <>
       <div className="overlay" onClick={onClose} />
       <aside className="drawer" role="dialog" aria-modal="true" aria-label={item.title}>
-        <div className="drawer-head"><span className="eyebrow">{item.stage} · {item.id}</span><button className="close" onClick={onClose}>Close</button></div>
+        <div className="drawer-head"><span className="eyebrow">{item.stage} · {item.id}</span><span className="drawer-actions"><LiquidHeart on={fav} onChange={onFav} label={fav ? "Remove from favorites" : "Add to favorites"} /><button className="close" onClick={onClose}>Close</button></span></div>
         <h2>{item.title}</h2>
         <div className="tags"><span className={`reg ${regClass(item.region)}`}>{item.region}</span>{item.family && <span className="tag">{item.family}</span>}{item.aiType && <span className="tag">{item.aiType}</span>}</div>
         <p>{item.description}</p>

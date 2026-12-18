@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Motion from "@/components/Motion";
 import { demoLogin } from "@/lib/auth";
 import "./globals.css";
 
@@ -14,6 +15,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         {demoLogin() && <p role="note" style={{ margin: 0, padding: "6px 16px", background: "#fff3cd", fontSize: 13, textAlign: "center" }}>Temporary team-password sign-in. Google sign-in comes later.</p>}
         {children}
+        <Motion />
       </body>
     </html>
   );
