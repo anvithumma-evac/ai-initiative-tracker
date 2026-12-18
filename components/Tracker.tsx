@@ -8,7 +8,7 @@ import { HoldButton, LiquidHeart, Switch, UserMenu, useFavorites } from "./ui";
 import { toCsv } from "@/lib/csv";
 import { digestText } from "@/lib/digest";
 import { daysWaiting, effectiveInitiatives, similar, submittedTime } from "@/lib/merge";
-import { RATINGS, REGIONS, STAGES, type Initiative, type Rating, type RequestItem, type Stage, type TrackerData } from "@/lib/types";
+import { RATINGS, REGIONS, STAGES, type Initiative, type Link, type Rating, type RequestItem, type Stage, type TrackerData } from "@/lib/types";
 
 type View = "overview" | "board" | "connections" | "landscape" | "review" | "digest";
 const VIEWS: [View, string][] = [["overview", "Overview"], ["board", "Initiatives"], ["connections", "Connections"], ["landscape", "Landscape"], ["review", "Review"], ["digest", "Digest"]];
@@ -320,13 +320,21 @@ function Drawer({ item, data, items, onClose, onOpen, post, fav, onFav }: { item
   const edit = async (patch: Record<string, unknown>) => { setErr(""); try { await post("/api/edits", { initiativeId: item.id, ...patch }); } catch (e) { setErr((e as Error).message); } };
   const related = useMemo(() => similar(item, items.filter((i) => i.id !== item.id), 5), [item, items]);
   const sameFamily = item.family ? items.filter((i) => i.family === item.family && i.id !== item.id).slice(0, 6) : [];
-  const links = item.sources.map((s) => data.sources[s]).filter((s) => s && /^https:\/\//.test(s.url));
+  // Hand-set sources win over the Brain's. Only https links are ever shown as links.
+  const links: Link[] = (item.links ?? item.sources.flatMap((s) => data.sources[s] ?? [])).filter((s) => /^https:\/\//.test(s.url))
+    .map((s) => ({ title: s.title, url: s.url }));
+  const fresh = () => ({ title: item.title, description: item.description, owner: item.owner ?? "", links: links.length ? links : [{ title: "", url: "" }] });
   const [editing, setEditing] = useState(false), [saving, setSaving] = useState(false);
-  const [draft, setDraft] = useState({ title: item.title, description: item.description, owner: item.owner ?? "" });
-  useEffect(() => { setEditing(false); setDraft({ title: item.title, description: item.description, owner: item.owner ?? "" }); }, [item.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [draft, setDraft] = useState(fresh);
+  useEffect(() => { setEditing(false); setDraft(fresh()); }, [item.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setLink = (n: number, patch: Partial<Link>) => setDraft({ ...draft, links: draft.links.map((l, i) => (i === n ? { ...l, ...patch } : l)) });
   const saveDetails = async (e: React.FormEvent) => {
     e.preventDefault(); setSaving(true); setErr("");
-    try { await post("/api/edits", { initiativeId: item.id, ...draft }); setEditing(false); } catch (x) { setErr((x as Error).message); }
+    const typed = draft.links.filter((l) => l.url.trim() || l.title.trim());
+    // Send sources only when they changed, so untouched items keep following the Brain.
+    const changed = JSON.stringify(typed) !== JSON.stringify(links);
+    try { await post("/api/edits", { initiativeId: item.id, title: draft.title, description: draft.description, owner: draft.owner, ...(changed ? { links: typed } : {}) }); setEditing(false); }
+    catch (x) { setErr((x as Error).message); }
     setSaving(false);
   };
   return (
@@ -339,7 +347,18 @@ function Drawer({ item, data, items, onClose, onOpen, post, fav, onFav }: { item
             <label className="lab">Title<input className="input" required minLength={3} maxLength={150} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></label>
             <label className="lab">Description<textarea className="input" rows={5} maxLength={2000} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></label>
             <label className="lab">Owner<input className="input" maxLength={120} value={draft.owner} onChange={(e) => setDraft({ ...draft, owner: e.target.value })} placeholder="Who is accountable" /></label>
-            <p className="note">Leave a field empty to go back to the original wording.</p>
+            <fieldset className="links-edit">
+              <legend className="lab">Sources</legend>
+              {draft.links.map((l, n) => (
+                <div className="link-row" key={n}>
+                  <input className="input" aria-label={`Source ${n + 1} name`} maxLength={150} value={l.title} onChange={(e) => setLink(n, { title: e.target.value })} placeholder="Name, e.g. Pilot notes" />
+                  <input className="input" aria-label={`Source ${n + 1} link`} type="url" maxLength={500} value={l.url} onChange={(e) => setLink(n, { url: e.target.value })} placeholder="https://" />
+                  <button className="btn" type="button" aria-label={`Remove source ${n + 1}`} onClick={() => setDraft({ ...draft, links: draft.links.filter((_, i) => i !== n) })}>Remove</button>
+                </div>
+              ))}
+              {draft.links.length < 10 && <button className="btn" type="button" onClick={() => setDraft({ ...draft, links: [...draft.links, { title: "", url: "" }] })}>Add a source</button>}
+            </fieldset>
+            <p className="note">Leave a field empty, or remove every source, to go back to the original.</p>
             <div className="actions">
               <button className="btn primary prog" type="submit" data-state={saving ? "busy" : "idle"} disabled={saving}>{saving ? "Saving" : "Save changes"}</button>
               <button className="btn" type="button" onClick={() => setEditing(false)} disabled={saving}>Cancel</button>
@@ -350,7 +369,7 @@ function Drawer({ item, data, items, onClose, onOpen, post, fav, onFav }: { item
             <h2>{item.title}</h2>
             <div className="tags"><span className={`reg ${regClass(item.region)}`}>{item.region}</span>{item.family && <span className="tag">{item.family}</span>}{item.aiType && <span className="tag">{item.aiType}</span>}</div>
             <p>{item.description}</p>
-            {data.storeReady && <p><button className="btn" onClick={() => setEditing(true)}>Edit title, description and owner</button></p>}
+            {data.storeReady && <p><button className="btn" onClick={() => setEditing(true)}>Edit details and sources</button></p>}
           </>
         )}
         <dl className="kv">

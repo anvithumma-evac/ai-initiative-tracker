@@ -27,6 +27,10 @@ function db() {
 // The tables are created once by `npm run db:setup` (scripts/setup-db.mjs). If that was skipped,
 // loadState fails and the page shows the "saved decisions couldn't load" banner.
 
+const parseLinks = (v: string | null | undefined): Edit["links"] => {
+  try { const a = v ? JSON.parse(v) : undefined; return Array.isArray(a) ? a : undefined; } catch { return undefined; }
+};
+
 export async function loadState(): Promise<{ decisions: Record<string, Decision>; edits: Record<string, Edit> }> {
   if (!storeReady()) return { decisions: {}, edits: {} };
   if (local()) return readLocal();
@@ -38,7 +42,7 @@ export async function loadState(): Promise<{ decisions: Record<string, Decision>
   }
   const edits: Record<string, Edit> = {};
   for (const r of e as Record<string, string | null>[]) {
-    edits[r.initiative_id!] = { initiativeId: r.initiative_id!, stage: (r.stage ?? undefined) as Edit["stage"], owner: r.owner ?? undefined, title: r.title ?? undefined, description: r.description ?? undefined, impact: (r.impact ?? undefined) as Edit["impact"], effort: (r.effort ?? undefined) as Edit["effort"], updatedBy: r.updated_by ?? "", updatedAt: String(r.updated_at) };
+    edits[r.initiative_id!] = { initiativeId: r.initiative_id!, stage: (r.stage ?? undefined) as Edit["stage"], owner: r.owner ?? undefined, title: r.title ?? undefined, description: r.description ?? undefined, links: parseLinks(r.links), impact: (r.impact ?? undefined) as Edit["impact"], effort: (r.effort ?? undefined) as Edit["effort"], updatedBy: r.updated_by ?? "", updatedAt: String(r.updated_at) };
   }
   return { decisions, edits };
 }
@@ -116,21 +120,24 @@ export async function saveEdit(e: Omit<Edit, "updatedAt">, clear: string[] = [])
   const c = (k: string) => clear.includes(k);
   if (local()) return changeLocal((s) => {
     const cur: Edit = s.edits[e.initiativeId] ?? { initiativeId: e.initiativeId, updatedBy: "", updatedAt: "" };
-    for (const k of ["stage", "owner", "title", "description", "impact", "effort"] as const) {
+    for (const k of ["stage", "owner", "title", "description", "links", "impact", "effort"] as const) {
       if (c(k)) delete cur[k]; else if (e[k] !== undefined) Object.assign(cur, { [k]: e[k] });
     }
     s.edits[e.initiativeId] = { ...cur, updatedBy: e.updatedBy, updatedAt: new Date().toISOString() };
   });
   const sql = db();
-  editColumns ??= sql`alter table edits add column if not exists title text, add column if not exists description text`.catch((err) => { editColumns = undefined; throw err; });
+  editColumns ??= sql`alter table edits add column if not exists title text, add column if not exists description text, add column if not exists links text`
+    .catch((err) => { editColumns = undefined; throw err; });
   await editColumns;
-  await sql`insert into edits (initiative_id, stage, owner, title, description, impact, effort, updated_by, updated_at)
-    values (${e.initiativeId}, ${e.stage ?? null}, ${e.owner ?? null}, ${e.title ?? null}, ${e.description ?? null}, ${e.impact ?? null}, ${e.effort ?? null}, ${e.updatedBy}, now())
+  const links = e.links ? JSON.stringify(e.links) : null;
+  await sql`insert into edits (initiative_id, stage, owner, title, description, links, impact, effort, updated_by, updated_at)
+    values (${e.initiativeId}, ${e.stage ?? null}, ${e.owner ?? null}, ${e.title ?? null}, ${e.description ?? null}, ${links}, ${e.impact ?? null}, ${e.effort ?? null}, ${e.updatedBy}, now())
     on conflict (initiative_id) do update set
       stage = case when ${c("stage")}::boolean then null else coalesce(excluded.stage, edits.stage) end,
       owner = case when ${c("owner")}::boolean then null else coalesce(excluded.owner, edits.owner) end,
       title = case when ${c("title")}::boolean then null else coalesce(excluded.title, edits.title) end,
       description = case when ${c("description")}::boolean then null else coalesce(excluded.description, edits.description) end,
+      links = case when ${c("links")}::boolean then null else coalesce(excluded.links, edits.links) end,
       impact = case when ${c("impact")}::boolean then null else coalesce(excluded.impact, edits.impact) end,
       effort = case when ${c("effort")}::boolean then null else coalesce(excluded.effort, edits.effort) end,
       updated_by = excluded.updated_by, updated_at = now()`;

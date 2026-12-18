@@ -5,6 +5,7 @@ export const RATINGS = ["Low", "Medium", "High"] as const;
 export type Rating = (typeof RATINGS)[number];
 
 export interface Source { title: string; url: string; kind: string }
+export interface Link { title: string; url: string }
 
 export interface Initiative {
   id: string;
@@ -19,6 +20,8 @@ export interface Initiative {
   programType: string;
   aiType: string;
   sources: string[];
+  /** Sources the AI team set by hand; shown instead of `sources` when present. */
+  links?: Link[];
   owner?: string;
   impact?: Rating;
   effort?: Rating;
@@ -61,6 +64,8 @@ export interface Edit {
   owner?: string;
   title?: string;
   description?: string;
+  /** Replaces the initiative's sources when set. */
+  links?: Link[];
   impact?: Rating;
   effort?: Rating;
   updatedBy: string;

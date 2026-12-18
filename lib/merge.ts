@@ -4,7 +4,7 @@ import type { Initiative, RequestItem, TrackerData } from "./types";
 export function effectiveInitiatives(d: TrackerData): Initiative[] {
   const base = d.initiatives.map((i) => {
     const e = d.edits[i.id];
-    return e ? { ...i, stage: e.stage ?? i.stage, owner: e.owner ?? i.owner, title: e.title ?? i.title, description: e.description ?? i.description, impact: e.impact ?? i.impact, effort: e.effort ?? i.effort } : i;
+    return e ? { ...i, stage: e.stage ?? i.stage, owner: e.owner ?? i.owner, title: e.title ?? i.title, description: e.description ?? i.description, links: e.links ?? i.links, impact: e.impact ?? i.impact, effort: e.effort ?? i.effort } : i;
   });
   const fromRequests: Initiative[] = d.requests
     .filter((r) => d.decisions[r.id]?.status === "approved")
@@ -13,7 +13,7 @@ export function effectiveInitiatives(d: TrackerData): Initiative[] {
       return {
         id: r.id, title: e?.title ?? r.title, description: e?.description ?? r.body, region: r.region, team: r.team || "Team not given",
         stage: e?.stage ?? "Idea", family: "", scoping: "", country: r.country, programType: "", aiType: "",
-        sources: [], owner: e?.owner ?? dec.owner, effort: e?.effort ?? (dec.effort || undefined), impact: e?.impact, fromRequest: r.id,
+        sources: [], links: e?.links, owner: e?.owner ?? dec.owner, effort: e?.effort ?? (dec.effort || undefined), impact: e?.impact, fromRequest: r.id,
       };
     });
   return base.concat(fromRequests);
