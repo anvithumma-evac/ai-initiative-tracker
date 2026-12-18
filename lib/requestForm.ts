@@ -1,5 +1,5 @@
 import { REGIONS } from "./types.ts";
-import type { Decision, RequestItem } from "./types.ts";
+import type { RequestItem } from "./types.ts";
 
 const clip = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
@@ -17,12 +17,8 @@ export function requestFromForm(b: Record<string, unknown>, email: string, id: s
   };
 }
 
-export interface MyRequest { id: string; title: string; submitted: string; fileName?: string; status: "pending" | Decision["status"]; note: string }
-
-/** What a requester may see: only their own requests, with the status and the team's note. Nothing else leaves the server. */
-export function forRequester(requests: RequestItem[], decisions: Record<string, Decision>, email: string): MyRequest[] {
-  return requests
-    .filter((r) => r.email.toLowerCase() === email.toLowerCase())
-    .map((r) => ({ id: r.id, title: r.title, submitted: r.submitted, fileName: r.fileName, status: decisions[r.id]?.status ?? "pending", note: decisions[r.id]?.note ?? "" }))
-    .sort((a, b) => Date.parse(b.submitted) - Date.parse(a.submitted));
+/** The typed email, lowercased, if it is a plain address on the given domain; otherwise null. */
+export function workEmail(v: unknown, domain: string): string | null {
+  const e = clip(v, 200).toLowerCase();
+  return /^[a-z0-9._%+'-]+@[a-z0-9.-]+$/.test(e) && e.endsWith(`@${domain.toLowerCase()}`) ? e : null;
 }

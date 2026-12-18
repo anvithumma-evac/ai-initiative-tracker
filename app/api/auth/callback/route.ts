@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { SESSION, SESSION_SECONDS, allowedDomain, authConfigured, makeSession, secureCookies, siteOrigin } from "@/lib/auth";
 
-const fail = (req: Request, error: "failed" | "domain") => NextResponse.redirect(new URL(`/?error=${error}`, siteOrigin(req)));
+const fail = (req: Request, error: "failed" | "domain") => NextResponse.redirect(new URL(`/team?error=${error}`, siteOrigin(req)));
 
 export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;
@@ -27,7 +27,7 @@ export async function GET(req: Request) {
     return fail(req, "domain");
   }
 
-  const res = NextResponse.redirect(new URL("/", siteOrigin(req)));
+  const res = NextResponse.redirect(new URL("/team", siteOrigin(req))); // non-team people are sent on to the form
   res.cookies.set(SESSION, makeSession(email), { httpOnly: true, sameSite: "lax", secure: secureCookies(), maxAge: SESSION_SECONDS, path: "/" });
   res.cookies.set("oauth_state", "", { maxAge: 0, path: "/api/auth" });
   return res;

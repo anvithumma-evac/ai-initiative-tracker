@@ -1,19 +1,26 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { writeGuard } from "@/lib/guard";
-import { requestFromForm } from "@/lib/requestForm";
+import { allowedDomain, currentUser } from "@/lib/auth";
+import { openGuard } from "@/lib/guard";
+import { requestFromForm, workEmail } from "@/lib/requestForm";
 import { loadRequests, saveRequest } from "@/lib/store";
 import { MAX_UPLOAD, checkUpload } from "@/lib/upload";
 
-const PER_HOUR = 10; // shortcut: counted from stored requests, good enough to stop a runaway script; use a real rate limiter if abused
+// shortcut: limits counted from stored requests, enough to stop a runaway script. The form is open to anyone,
+// so if it gets abused, add a Vercel Firewall rate-limit rule on /api/requests.
+const PER_EMAIL_HOUR = 10, ALL_HOUR = 60;
 
+// Open to anyone: no sign-in needed, but only requests from a work email are accepted.
 // Sent as multipart form data so an example file (PDF or .docx) can come with the text fields.
 export async function POST(req: Request) {
-  const guard = await writeGuard(req); if (guard instanceof NextResponse) return guard;
+  const bad = openGuard(req); if (bad) return bad;
   if (Number(req.headers.get("content-length") ?? 0) > MAX_UPLOAD + 64 * 1024) return NextResponse.json({ error: "The file is too big. The limit is 4 MB." }, { status: 413 });
   const form = await req.formData().catch(() => null);
   if (!form) return NextResponse.json({ error: "Couldn't read the form." }, { status: 400 });
-  const r = requestFromForm(Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === "string")), guard.user, `REQ-${randomUUID().replace(/-/g, "").slice(0, 12)}`);
+  // Signed in: their own email. Otherwise the email they typed, if it's on the company domain.
+  const email = (await currentUser()) ?? workEmail(form.get("email"), allowedDomain());
+  if (!email) return NextResponse.json({ error: `Use your @${allowedDomain()} email address.` }, { status: 400 });
+  const r = requestFromForm(Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === "string")), email, `REQ-${randomUUID().replace(/-/g, "").slice(0, 12)}`);
   if (typeof r === "string") return NextResponse.json({ error: r }, { status: 400 });
 
   let file: { data: Buffer } | undefined;
@@ -24,8 +31,10 @@ export async function POST(req: Request) {
     r.fileName = ok.name; file = { data };
   }
 
-  const recent = (await loadRequests()).filter((x) => x.email === r.email && Date.now() - Date.parse(x.submitted) < 36e5).length;
-  if (recent >= PER_HOUR) return NextResponse.json({ error: "Too many requests in the last hour. Please try again later." }, { status: 429 });
+  const recent = (await loadRequests()).filter((x) => Date.now() - Date.parse(x.submitted) < 36e5);
+  if (recent.filter((x) => x.email === r.email).length >= PER_EMAIL_HOUR || recent.length >= ALL_HOUR) {
+    return NextResponse.json({ error: "Too many requests in the last hour. Try again in an hour." }, { status: 429 });
+  }
   await saveRequest(r, file);
   return NextResponse.json({ ok: true, id: r.id });
 }

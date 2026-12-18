@@ -10,11 +10,10 @@ export const SESSION = "tracker_session";
 export const SESSION_SECONDS = 7 * 86400;
 export const allowedDomain = () => (process.env.ALLOWED_EMAIL_DOMAIN || "evidenceaction.org").toLowerCase();
 export const authConfigured = () => !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.AUTH_SECRET);
-// shortcut: team-password sign-in until Google keys exist. DEMO_LOGIN=1 plus TEAM_PASSWORD: pick a TEAM_EMAILS
-// name (or the test requester) and type the shared password. Anyone with the password can pick any name.
+// shortcut: team-password sign-in until Google keys exist. DEMO_LOGIN=1 plus TEAM_PASSWORD: type a TEAM_EMAILS
+// address and the shared password. Anyone with the password can sign in as any team member.
 // Turns itself off once Google keys are set.
 export const demoLogin = () => process.env.DEMO_LOGIN === "1" && !!process.env.AUTH_SECRET && !!process.env.TEAM_PASSWORD && !(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
-export const demoRequester = () => `demo.requester@${allowedDomain()}`;
 /** AI team member? On a dev machine without sign-in settings the stand-in user counts as team. */
 export const teamUser = (email: string) => isTeam(email) || (!authConfigured() && email === "local@dev");
 export const secureCookies = () => process.env.NODE_ENV === "production";

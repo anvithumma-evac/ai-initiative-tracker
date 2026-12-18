@@ -59,6 +59,8 @@ export interface Edit {
   initiativeId: string;
   stage?: Stage;
   owner?: string;
+  title?: string;
+  description?: string;
   impact?: Rating;
   effort?: Rating;
   updatedBy: string;

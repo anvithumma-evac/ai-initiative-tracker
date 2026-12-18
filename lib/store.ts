@@ -38,7 +38,7 @@ export async function loadState(): Promise<{ decisions: Record<string, Decision>
   }
   const edits: Record<string, Edit> = {};
   for (const r of e as Record<string, string | null>[]) {
-    edits[r.initiative_id!] = { initiativeId: r.initiative_id!, stage: (r.stage ?? undefined) as Edit["stage"], owner: r.owner ?? undefined, impact: (r.impact ?? undefined) as Edit["impact"], effort: (r.effort ?? undefined) as Edit["effort"], updatedBy: r.updated_by ?? "", updatedAt: String(r.updated_at) };
+    edits[r.initiative_id!] = { initiativeId: r.initiative_id!, stage: (r.stage ?? undefined) as Edit["stage"], owner: r.owner ?? undefined, title: r.title ?? undefined, description: r.description ?? undefined, impact: (r.impact ?? undefined) as Edit["impact"], effort: (r.effort ?? undefined) as Edit["effort"], updatedBy: r.updated_by ?? "", updatedAt: String(r.updated_at) };
   }
   return { decisions, edits };
 }
@@ -85,21 +85,29 @@ export async function deleteDecision(requestId: string) {
   await db()`delete from decisions where request_id = ${requestId}`;
 }
 
-/** Fields left out are kept as they were; fields named in `clear` go back to the Brain's value. */
+// The title and description columns came after the first setup; add them once per server start if missing.
+let editColumns: Promise<unknown> | undefined;
+
+/** Fields left out are kept as they were; fields named in `clear` go back to the original value. */
 export async function saveEdit(e: Omit<Edit, "updatedAt">, clear: string[] = []) {
   const c = (k: string) => clear.includes(k);
   if (local()) return changeLocal((s) => {
     const cur: Edit = s.edits[e.initiativeId] ?? { initiativeId: e.initiativeId, updatedBy: "", updatedAt: "" };
-    for (const k of ["stage", "owner", "impact", "effort"] as const) {
+    for (const k of ["stage", "owner", "title", "description", "impact", "effort"] as const) {
       if (c(k)) delete cur[k]; else if (e[k] !== undefined) Object.assign(cur, { [k]: e[k] });
     }
     s.edits[e.initiativeId] = { ...cur, updatedBy: e.updatedBy, updatedAt: new Date().toISOString() };
   });
-  await db()`insert into edits (initiative_id, stage, owner, impact, effort, updated_by, updated_at)
-    values (${e.initiativeId}, ${e.stage ?? null}, ${e.owner ?? null}, ${e.impact ?? null}, ${e.effort ?? null}, ${e.updatedBy}, now())
+  const sql = db();
+  editColumns ??= sql`alter table edits add column if not exists title text, add column if not exists description text`.catch((err) => { editColumns = undefined; throw err; });
+  await editColumns;
+  await sql`insert into edits (initiative_id, stage, owner, title, description, impact, effort, updated_by, updated_at)
+    values (${e.initiativeId}, ${e.stage ?? null}, ${e.owner ?? null}, ${e.title ?? null}, ${e.description ?? null}, ${e.impact ?? null}, ${e.effort ?? null}, ${e.updatedBy}, now())
     on conflict (initiative_id) do update set
       stage = case when ${c("stage")}::boolean then null else coalesce(excluded.stage, edits.stage) end,
-      owner = coalesce(excluded.owner, edits.owner),
+      owner = case when ${c("owner")}::boolean then null else coalesce(excluded.owner, edits.owner) end,
+      title = case when ${c("title")}::boolean then null else coalesce(excluded.title, edits.title) end,
+      description = case when ${c("description")}::boolean then null else coalesce(excluded.description, edits.description) end,
       impact = case when ${c("impact")}::boolean then null else coalesce(excluded.impact, edits.impact) end,
       effort = case when ${c("effort")}::boolean then null else coalesce(excluded.effort, edits.effort) end,
       updated_by = excluded.updated_by, updated_at = now()`;

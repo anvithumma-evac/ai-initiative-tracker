@@ -43,7 +43,8 @@ export default function Tracker({ data, signedInAs }: { data: TrackerData; signe
   useLayoutEffect(() => {
     const place = () => {
       const t = tabs.current?.querySelector<HTMLElement>('[aria-selected="true"]');
-      if (t && pill.current) { pill.current.style.left = `${t.offsetLeft}px`; pill.current.style.width = `${t.offsetWidth}px`; }
+      if (!t || !pill.current) return;
+      Object.assign(pill.current.style, { transform: `translate(${t.offsetLeft}px, ${t.offsetTop}px)`, width: `${t.offsetWidth}px`, height: `${t.offsetHeight}px` });
     };
     place(); window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
@@ -102,9 +103,9 @@ function Overview({ items, pending, go }: { items: Initiative[]; pending: number
       <p className="lede">Every AI idea and project across India, Africa, Global and US/GRS teams, built on the AI Team Brain sheet and grouped by stage.</p>
       <h2>Needs attention</h2>
       <div className="grid">
-        <button className="stat accent" onClick={() => go("review")}><div className="n">{pending}</div><div className="l">requests waiting for review</div><span className="go">Review now →</span></button>
-        <button className="stat" onClick={() => go("landscape")}><div className="n">{cross}</div><div className="l">idea families running in more than one region</div><span className="go">See landscape →</span></button>
-        <button className="stat" onClick={() => go("board")}><div className="n">{noOwner}</div><div className="l">piloting or deployed with no owner</div><span className="go">See initiatives →</span></button>
+        <button className="stat accent" onClick={() => go("review")}><div className="n">{pending}</div><div className="l">requests are waiting on a decision</div><span className="go">Decide now</span></button>
+        <button className="stat" onClick={() => go("landscape")}><div className="n">{cross}</div><div className="l">idea families are being built in more than one region</div><span className="go">Spot the overlap</span></button>
+        <button className="stat" onClick={() => go("board")}><div className="n">{noOwner}</div><div className="l">live projects have nobody accountable</div><span className="go">Assign owners</span></button>
       </div>
       <h2>Where things stand</h2>
       <div className="grid">
@@ -183,7 +184,7 @@ function Matrix({ items, onOpen }: { items: Initiative[]; onOpen: (id: string) =
               {REGIONS.map((r) => {
                 const list = items.filter((i) => i.stage === s && i.region === r), key = `${s}|${r}`, shown = open === key ? list : list.slice(0, 6);
                 return (
-                  <td key={r}>
+                  <td key={r} data-label={r}>
                     <div className="cellcount">{list.length}</div>
                     {shown.map((i) => <button className="chip" key={i.id} onClick={() => onOpen(i.id)}>{i.title}</button>)}
                     {list.length > shown.length && <button className="more" onClick={() => setOpen(key)}>Show {list.length - shown.length} more</button>}
@@ -241,7 +242,7 @@ function Landscape({ items, onOpen }: { items: Initiative[]; onOpen: (id: string
             <tr key={f}>
               <td><div className="fam">{f}</div><div className="meta">{list.length} initiatives</div></td>
               {regions.map((r) => (
-                <td key={r}>{list.filter((i) => i.region === r).map((i) => (
+                <td key={r} data-label={r}>{list.filter((i) => i.region === r).map((i) => (
                   <button className="chip" key={i.id} onClick={() => onOpen(i.id)}><span className={`dot ${i.stage.toLowerCase()}`} /> {i.title}</button>
                 ))}</td>
               ))}
@@ -290,11 +291,11 @@ function ReqCard({ r, data, items, post, onOpen }: { r: RequestItem; data: Track
     <article className="req">
       <div className="req-top">
         <h3>{r.title}</h3>
-        {!dec && days !== null && <span className={`wait ${days >= 7 ? "late" : days >= 4 ? "warn" : ""}`}>{days === 0 ? "Arrived today" : `${days} day${days === 1 ? "" : "s"} waiting`}</span>}
+        {!dec && days !== null && <span className={`wait ${days >= 7 ? "late" : days >= 4 ? "warn" : ""}`}>{days === 0 ? "New today" : days >= 7 ? `Overdue: waiting ${days} days` : `Waiting ${days} day${days === 1 ? "" : "s"}`}</span>}
         <span className={`reg ${regClass(r.region)}`}>{r.region}</span>
       </div>
       <p className="meta">{r.team}{r.name ? ` · ${r.name}` : ""}{r.neededBy ? ` · needed by ${r.neededBy}` : ""}</p>
-      <p>{r.body}</p>
+      <p className="quote">“{r.body}”</p>
       <p className="meta">
         {[r.hours && `Saves ${r.hours.toLowerCase()} a month`, r.reach, r.country, r.sensitive === "Yes" && "Uses personal or health data"].filter(Boolean).join(" · ")}
         {r.fileName && <> · <a href={`/api/requests/${r.id}/file`}>{r.fileName}</a></>}
@@ -312,10 +313,12 @@ function ReqCard({ r, data, items, post, onOpen }: { r: RequestItem; data: Track
           <label className="lab">Owner<input className="input" value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="Who will own it" /></label>
           <div className="lab">Effort<div className="seg" role="group" aria-label="Effort">{RATINGS.map((x) => <button key={x} aria-pressed={effort === x} onClick={() => setEffort(x)}>{x}</button>)}</div></div>
           <label className="lab" style={{ flex: "1 1 200px" }}>Note<input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Reason, or why it's on hold" /></label>
-          <button className="btn primary prog" data-state={busy === "approved" ? "busy" : "idle"} disabled={!!busy || !data.storeReady || !owner.trim() || !effort} onClick={() => act("approved")}>{busy === "approved" ? "Approving" : "Approve"}</button>
-          <HoldButton disabled={!!busy || !data.storeReady} onConfirm={() => act("rejected")}>Hold to reject</HoldButton>
-          <button className="btn" disabled={!!busy || !data.storeReady} onClick={() => act("hold")}>Put on hold</button>
-          {(!owner.trim() || !effort) && <span className="note">Add an owner and effort to approve.</span>}
+          <div className="actions">
+            <button className="btn primary prog" data-state={busy === "approved" ? "busy" : "idle"} disabled={!!busy || !data.storeReady || !owner.trim() || !effort} onClick={() => act("approved")}>{busy === "approved" ? "Approving" : "Approve"}</button>
+            <HoldButton disabled={!!busy || !data.storeReady} onConfirm={() => act("rejected")}>Hold to reject</HoldButton>
+            <button className="btn" disabled={!!busy || !data.storeReady} onClick={() => act("hold")}>Put on hold</button>
+          </div>
+          {(!owner.trim() || !effort) && <span className="note">Pick an owner and effort to approve.</span>}
           {err && <span className="err" role="status">{err}</span>}
         </div>
       )}
@@ -333,17 +336,41 @@ function Drawer({ item, data, items, onClose, onOpen, post, fav, onFav }: { item
   const related = useMemo(() => similar(item, items.filter((i) => i.id !== item.id), 5), [item, items]);
   const sameFamily = item.family ? items.filter((i) => i.family === item.family && i.id !== item.id).slice(0, 6) : [];
   const links = item.sources.map((s) => data.sources[s]).filter((s) => s && /^https:\/\//.test(s.url));
+  const [editing, setEditing] = useState(false), [saving, setSaving] = useState(false);
+  const [draft, setDraft] = useState({ title: item.title, description: item.description, owner: item.owner ?? "" });
+  useEffect(() => { setEditing(false); setDraft({ title: item.title, description: item.description, owner: item.owner ?? "" }); }, [item.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const saveDetails = async (e: React.FormEvent) => {
+    e.preventDefault(); setSaving(true); setErr("");
+    try { await post("/api/edits", { initiativeId: item.id, ...draft }); setEditing(false); } catch (x) { setErr((x as Error).message); }
+    setSaving(false);
+  };
   return (
-    <>
+    <div className="drawer-layer">
       <div className="overlay" onClick={onClose} />
       <aside className="drawer" role="dialog" aria-modal="true" aria-label={item.title}>
-        <div className="drawer-head"><span className="eyebrow">{item.stage} · {item.id}</span><span className="drawer-actions"><LiquidHeart on={fav} onChange={onFav} label={fav ? "Remove from favorites" : "Add to favorites"} /><button className="close" onClick={onClose}>Close</button></span></div>
-        <h2>{item.title}</h2>
-        <div className="tags"><span className={`reg ${regClass(item.region)}`}>{item.region}</span>{item.family && <span className="tag">{item.family}</span>}{item.aiType && <span className="tag">{item.aiType}</span>}</div>
-        <p>{item.description}</p>
+        <div className="drawer-head"><span className="eyebrow"><span className="mono">{item.id}</span>, {item.stage.toLowerCase()}</span><span className="drawer-actions"><LiquidHeart on={fav} onChange={onFav} label={fav ? "Remove from favorites" : "Add to favorites"} /><button className="close" onClick={onClose}>Close</button></span></div>
+        {editing ? (
+          <form className="editform" onSubmit={saveDetails}>
+            <label className="lab">Title<input className="input" required minLength={3} maxLength={150} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></label>
+            <label className="lab">Description<textarea className="input" rows={5} maxLength={2000} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></label>
+            <label className="lab">Owner<input className="input" maxLength={120} value={draft.owner} onChange={(e) => setDraft({ ...draft, owner: e.target.value })} placeholder="Who is accountable" /></label>
+            <p className="note">Leave a field empty to go back to the original wording.</p>
+            <div className="actions">
+              <button className="btn primary prog" type="submit" data-state={saving ? "busy" : "idle"} disabled={saving}>{saving ? "Saving" : "Save changes"}</button>
+              <button className="btn" type="button" onClick={() => setEditing(false)} disabled={saving}>Cancel</button>
+            </div>
+          </form>
+        ) : (
+          <>
+            <h2>{item.title}</h2>
+            <div className="tags"><span className={`reg ${regClass(item.region)}`}>{item.region}</span>{item.family && <span className="tag">{item.family}</span>}{item.aiType && <span className="tag">{item.aiType}</span>}</div>
+            <p>{item.description}</p>
+            {data.storeReady && <p><button className="btn" onClick={() => setEditing(true)}>Edit title, description and owner</button></p>}
+          </>
+        )}
         <dl className="kv">
           <dt>Team</dt><dd>{item.team}</dd>
-          <dt>Owner</dt><dd>{item.owner || "No owner yet"}</dd>
+          <dt>Owner</dt><dd>{item.owner || <strong className="urgent">Nobody owns this yet</strong>}</dd>
           {item.country && <><dt>Country</dt><dd>{item.country}</dd></>}
           {item.scoping && <><dt>Scoping</dt><dd>{item.scoping}</dd></>}
           {item.programType && <><dt>Program or internal</dt><dd>{item.programType}</dd></>}
@@ -361,6 +388,6 @@ function Drawer({ item, data, items, onClose, onOpen, post, fav, onFav }: { item
         {related.length > 0 && <><h2 className="sub">Similar work</h2>{related.map((r) => <button key={r.item.id} className="rel" onClick={() => onOpen(r.item.id)}>{r.item.title} <span className="meta">· {r.item.region}, {r.item.stage.toLowerCase()}</span></button>)}</>}
         {sameFamily.length > 0 && <><h2 className="sub">Also in {item.family}</h2>{sameFamily.map((r) => <button key={r.id} className="rel" onClick={() => onOpen(r.id)}>{r.title} <span className="meta">· {r.region}</span></button>)}</>}
       </aside>
-    </>
+    </div>
   );
 }

@@ -8,7 +8,7 @@ await sql`create table if not exists decisions (
   request_id text primary key, status text not null, owner text not null default '', effort text not null default '',
   note text not null default '', decided_by text not null default '', decided_at timestamptz not null default now())`;
 await sql`create table if not exists edits (
-  initiative_id text primary key, stage text, owner text, impact text, effort text,
+  initiative_id text primary key, stage text, owner text, title text, description text, impact text, effort text,
   updated_by text not null default '', updated_at timestamptz not null default now())`;
 await sql`create table if not exists requests (
   id text primary key, submitted timestamptz not null default now(), title text not null, body text not null, name text not null default '',

@@ -3,6 +3,8 @@ import { clean, teamGuard } from "@/lib/guard";
 import { saveEdit } from "@/lib/store";
 import { RATINGS, STAGES, type Rating, type Stage } from "@/lib/types";
 
+const TEXT = { owner: 120, title: 150, description: 2000 } as const;
+
 export async function POST(req: Request) {
   const guard = await teamGuard(req); if (guard instanceof NextResponse) return guard;
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
@@ -10,9 +12,17 @@ export async function POST(req: Request) {
   if (!/^[A-Za-z]+-[A-Za-z0-9]{1,13}$/.test(initiativeId)) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
   const pick = <T extends string>(v: unknown, list: readonly T[]) => (list.includes(clean(v, 10) as T) ? (clean(v, 10) as T) : undefined);
   const clear = (Array.isArray(b.clear) ? b.clear : []).filter((k): k is string => k === "stage" || k === "impact" || k === "effort");
+  // Text fields: a value replaces the original, an empty value goes back to it.
+  const text: { owner?: string; title?: string; description?: string } = {};
+  for (const k of Object.keys(TEXT) as (keyof typeof TEXT)[]) {
+    if (typeof b[k] !== "string") continue;
+    const v = clean(b[k], TEXT[k]);
+    if (v) text[k] = v; else clear.push(k);
+  }
+  if (text.title !== undefined && text.title.length < 3) return NextResponse.json({ error: "The title needs at least 3 characters." }, { status: 400 });
   await saveEdit({
     initiativeId, stage: pick<Stage>(b.stage, STAGES), impact: pick<Rating>(b.impact, RATINGS), effort: pick<Rating>(b.effort, RATINGS),
-    owner: typeof b.owner === "string" ? clean(b.owner, 120) : undefined, updatedBy: guard.user,
+    ...text, updatedBy: guard.user,
   }, clear);
   return NextResponse.json({ ok: true });
 }

@@ -31,7 +31,7 @@ test("sources: keyed by code, bad rows and wrong headers are ignored", () => {
 
 import { isTeam } from "../lib/roles.ts";
 import { checkUpload, MAX_UPLOAD } from "../lib/upload.ts";
-import { forRequester, requestFromForm } from "../lib/requestForm.ts";
+import { requestFromForm, workEmail } from "../lib/requestForm.ts";
 
 test("roles: team is an email allow-list, case-insensitive; empty list means nobody", () => {
   assert.equal(isTeam("Ann@EvidenceAction.org", "bob@evidenceaction.org, ann@evidenceaction.org"), true);
@@ -47,13 +47,12 @@ test("request form: server sets email and id, body can't override them, bad inpu
   assert.equal(typeof requestFromForm({ title: "Fine", body: "long enough body", region: "Mars" }, "a@b.org", "REQ-1"), "string");
 });
 
-test("requester view: only their own requests, with status and the team's note", () => {
-  const mk = (id: string, email: string) => ({ id, submitted: "2026-12-01T10:00:00.000Z", title: id, body: "", name: "", email, team: "", region: "Global", country: "", neededBy: "", hours: "", reach: "", sensitive: "" });
-  const dec = { "REQ-a": { requestId: "REQ-a", status: "hold" as const, owner: "", effort: "" as const, note: "Waiting on budget", decidedBy: "t@x.org", decidedAt: "" } };
-  const out = forRequester([mk("REQ-a", "Ann@x.org"), mk("REQ-b", "bob@x.org")], dec, "ann@x.org");
-  assert.equal(out.length, 1);
-  assert.deepEqual([out[0].status, out[0].note], ["hold", "Waiting on budget"]);
-  assert.equal("decidedBy" in out[0], false);
+test("open form: only a plain work email on the company domain is accepted", () => {
+  assert.equal(workEmail(" Ann@EvidenceAction.org ", "evidenceaction.org"), "ann@evidenceaction.org");
+  assert.equal(workEmail("ann@gmail.com", "evidenceaction.org"), null);
+  assert.equal(workEmail("ann@evil-evidenceaction.org", "evidenceaction.org"), null);   // look-alike domain
+  assert.equal(workEmail("a@b.org,c@evidenceaction.org", "evidenceaction.org"), null);  // two addresses in one
+  assert.equal(workEmail(undefined, "evidenceaction.org"), null);
 });
 
 test("uploads: only real PDF and docx, within the size limit", () => {
