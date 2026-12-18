@@ -17,8 +17,8 @@ export function requestFromForm(b: Record<string, unknown>, email: string, id: s
   };
 }
 
-/** The typed email, lowercased, if it is a plain address on the given domain; otherwise null. */
-export function workEmail(v: unknown, domain: string): string | null {
+/** The typed email, lowercased, if it is a plain (ASCII) address on the given domain, or on any domain when none is given; otherwise null. */
+export function workEmail(v: unknown, domain?: string): string | null {
   const e = clip(v, 200).toLowerCase();
-  return /^[a-z0-9._%+'-]+@[a-z0-9.-]+$/.test(e) && e.endsWith(`@${domain.toLowerCase()}`) ? e : null;
+  return /^[a-z0-9._%+'-]+@[a-z0-9.-]+$/.test(e) && (!domain || e.endsWith(`@${domain.toLowerCase()}`)) ? e : null;
 }

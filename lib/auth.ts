@@ -53,6 +53,7 @@ export async function currentUser(): Promise<string | null> {
   if (want.length !== got.length || !timingSafeEqual(want, got)) return null;
   try {
     const { email, exp } = JSON.parse(Buffer.from(body, "base64url").toString()) as { email: string; exp: number };
-    return exp > Date.now() / 1000 && email.endsWith(`@${allowedDomain()}`) ? email : null;
+    // Team members may be on a partner's domain (listed by full address in TEAM_EMAILS).
+    return exp > Date.now() / 1000 && (email.endsWith(`@${allowedDomain()}`) || isTeam(email)) ? email : null;
   } catch { return null; }
 }

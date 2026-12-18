@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { SESSION, SESSION_SECONDS, allowedDomain, demoLogin, makeSession, passwordOk, secureCookies, siteOrigin } from "@/lib/auth";
+import { SESSION, SESSION_SECONDS, demoLogin, makeSession, passwordOk, secureCookies, siteOrigin } from "@/lib/auth";
 import { sameOrigin } from "@/lib/guard";
 import { workEmail } from "@/lib/requestForm";
 import { isTeam } from "@/lib/roles";
@@ -18,7 +18,8 @@ export async function POST(req: Request) {
   if (blocked) return back("locked");
 
   const form = await req.formData().catch(() => null);
-  const email = workEmail(form?.get("email"), allowedDomain()); // plain ASCII only, so look-alike letters can't match a team email
+  // Plain ASCII only, so look-alike letters can't match a team email. Any domain: TEAM_EMAILS may list partners' addresses.
+  const email = workEmail(form?.get("email"));
   const passOk = passwordOk(String(form?.get("password") ?? "")); // checked even for unknown emails, so timing doesn't tell
   if (!email || !isTeam(email) || !passOk) {
     await recordSignInFailure(ip).catch((e) => console.error("Sign-in limit:", e));
