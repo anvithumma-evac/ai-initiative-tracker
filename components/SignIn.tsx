@@ -5,6 +5,7 @@ const MESSAGES: Record<string, string> = {
   password: "That email or password didn't work. Check both and try again.",
   domain: `That account isn't an @${allowedDomain()} account. Sign in with your Evidence Action Google account.`,
   failed: "Sign-in didn't work. Try again.",
+  locked: "Too many sign-in attempts. Wait 15 minutes, then try again.",
 };
 
 // Sign-in for the AI team's page. The request form itself needs no sign-in.

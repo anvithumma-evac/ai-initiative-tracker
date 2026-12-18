@@ -85,6 +85,29 @@ export async function deleteDecision(requestId: string) {
   await db()`delete from decisions where request_id = ${requestId}`;
 }
 
+// Failed team sign-ins, so the team password can't be guessed by trying over and over. The table is made on first use.
+// Limits per 15 minutes: 10 per network address, 100 from everyone (a burst of guesses locks sign-in for 15 minutes).
+let failTable: Promise<unknown> | undefined;
+async function failures() {
+  const sql = db();
+  failTable ??= sql`create table if not exists sign_in_failures (ip text not null, at timestamptz not null default now())`
+    .catch((err) => { failTable = undefined; throw err; });
+  await failTable;
+  return sql;
+}
+export async function signInBlocked(ip: string): Promise<boolean> {
+  if (!process.env.DATABASE_URL) return false;
+  const [r] = await (await failures())`select count(*) filter (where ip = ${ip})::int as mine, count(*)::int as everyone
+    from sign_in_failures where at > now() - interval '15 minutes'`;
+  return r.mine >= 10 || r.everyone >= 100;
+}
+export async function recordSignInFailure(ip: string) {
+  if (!process.env.DATABASE_URL) return;
+  const sql = await failures();
+  await sql`insert into sign_in_failures (ip) values (${ip})`;
+  await sql`delete from sign_in_failures where at < now() - interval '1 day'`;
+}
+
 // The title and description columns came after the first setup; add them once per server start if missing.
 let editColumns: Promise<unknown> | undefined;
 

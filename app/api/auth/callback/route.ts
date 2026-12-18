@@ -21,9 +21,12 @@ export async function GET(req: Request) {
   if (!tokenRes.ok || !id_token) return fail(req, "failed");
 
   const claims = JSON.parse(Buffer.from(id_token.split(".")[1] ?? "", "base64url").toString() || "{}") as
-    { aud?: string; email?: string; email_verified?: boolean };
+    { aud?: string; email?: string; email_verified?: boolean; hd?: string };
   const email = String(claims.email ?? "").toLowerCase();
-  if (claims.aud !== process.env.GOOGLE_CLIENT_ID || !claims.email_verified || !email.endsWith(`@${allowedDomain()}`)) {
+  // hd is set only for accounts the organization's Google Workspace manages, so a personal Google account
+  // that merely uses a work address can't get in.
+  if (claims.aud !== process.env.GOOGLE_CLIENT_ID || !claims.email_verified || claims.hd !== allowedDomain()
+    || !email.endsWith(`@${allowedDomain()}`)) {
     return fail(req, "domain");
   }
 
