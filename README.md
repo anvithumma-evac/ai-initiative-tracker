@@ -13,9 +13,9 @@ The Evidence Action AI team's tracker. People send AI project requests through a
 **Team page (`/team`), for the AI team only**
 - **Overview:** what needs attention and counts by stage.
 - **Initiatives:** a board by stage, with search and region, idea family and country filters.
-- **Matrix:** stage by region.
+- **Connections:** teams linked by the idea families they share. Pick a team to see which other teams built similar things, their projects and who to ask.
 - **Landscape:** idea families by region, with a filter for families running in more than one region.
-- **Review:** requests newest first, with days waiting, similar existing work, example file download, and approve (needs an owner and effort), reject, hold and undo.
+- **Review:** "Add a request" to log one that came in by Slack, email or a meeting, on behalf of the requester. Requests newest first, with days waiting, similar existing work, example file download, and approve (needs an owner and effort), reject, hold and undo.
 - **Digest:** a plain-text summary to copy, and a CSV download of the board.
 - **Details panel:** description, team, owner, country, scoping level, sources, similar work and the rest of the idea family. Stage, impact and effort can be changed, and clicking the selected option again goes back to the AI Team Brain's value. Title, description and owner can be edited; leaving one empty goes back to the original.
 - **Favorites:** a heart on each initiative, saved in that person's browser.

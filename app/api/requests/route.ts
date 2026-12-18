@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { allowedDomain, currentUser } from "@/lib/auth";
+import { allowedDomain, currentUser, teamUser } from "@/lib/auth";
 import { openGuard } from "@/lib/guard";
 import { requestFromForm, workEmail } from "@/lib/requestForm";
 import { loadRequests, saveRequest } from "@/lib/store";
@@ -17,9 +17,12 @@ export async function POST(req: Request) {
   if (Number(req.headers.get("content-length") ?? 0) > MAX_UPLOAD + 64 * 1024) return NextResponse.json({ error: "The file is too big. The limit is 4 MB." }, { status: 413 });
   const form = await req.formData().catch(() => null);
   if (!form) return NextResponse.json({ error: "Couldn't read the form." }, { status: 400 });
-  // Signed in: their own email. Otherwise the email they typed, if it's on the company domain.
-  const email = (await currentUser()) ?? workEmail(form.get("email"), allowedDomain());
-  if (!email) return NextResponse.json({ error: `Use your @${allowedDomain()} email address.` }, { status: 400 });
+  // Not signed in: the email they typed, if it's on the company domain. Signed in: their own email,
+  // except the AI team, who can log a request for someone else by typing that person's email.
+  const user = await currentUser(), typed = workEmail(form.get("email"), allowedDomain());
+  const email = user ? (teamUser(user) && typed ? typed : user) : typed;
+  const typedSomething = String(form.get("email") ?? "").trim() !== "";
+  if (!email || (typedSomething && !typed)) return NextResponse.json({ error: `Use your @${allowedDomain()} email address.` }, { status: 400 });
   const r = requestFromForm(Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === "string")), email, `REQ-${randomUUID().replace(/-/g, "").slice(0, 12)}`);
   if (typeof r === "string") return NextResponse.json({ error: r }, { status: 400 });
 

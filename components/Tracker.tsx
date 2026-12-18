@@ -2,14 +2,16 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Connections from "./Connections";
+import RequestForm from "./RequestForm";
 import { HoldButton, LiquidHeart, Switch, UserMenu, useFavorites } from "./ui";
 import { toCsv } from "@/lib/csv";
 import { digestText } from "@/lib/digest";
 import { daysWaiting, effectiveInitiatives, similar, submittedTime } from "@/lib/merge";
 import { RATINGS, REGIONS, STAGES, type Initiative, type Rating, type RequestItem, type Stage, type TrackerData } from "@/lib/types";
 
-type View = "overview" | "board" | "matrix" | "landscape" | "review" | "digest";
-const VIEWS: [View, string][] = [["overview", "Overview"], ["board", "Initiatives"], ["matrix", "Matrix"], ["landscape", "Landscape"], ["review", "Review"], ["digest", "Digest"]];
+type View = "overview" | "board" | "connections" | "landscape" | "review" | "digest";
+const VIEWS: [View, string][] = [["overview", "Overview"], ["board", "Initiatives"], ["connections", "Connections"], ["landscape", "Landscape"], ["review", "Review"], ["digest", "Digest"]];
 const regClass = (r: string) => r.replace("/", "-");
 
 export default function Tracker({ data, signedInAs }: { data: TrackerData; signedInAs?: string }) {
@@ -37,6 +39,11 @@ export default function Tracker({ data, signedInAs }: { data: TrackerData; signe
 
   const open = items.find((i) => i.id === openId) || null;
   const { favs, toggle: toggleFav } = useFavorites();
+  // Pick-lists for adding a request, the same ones the public form uses.
+  const lists = useMemo(() => {
+    const uniq = (xs: string[]) => [...new Set(xs.map((x) => x.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    return { teams: uniq(data.initiatives.map((i) => i.team)), countries: data.categories.country ?? uniq(data.initiatives.flatMap((i) => i.country.split(/[,;/]/))) };
+  }, [data]);
 
   // The pill behind the selected tab glides to the newly selected one (tap pill glide).
   const tabs = useRef<HTMLElement>(null), pill = useRef<HTMLSpanElement>(null);
@@ -56,7 +63,7 @@ export default function Tracker({ data, signedInAs }: { data: TrackerData; signe
         <div className="top-inner">
           <div className="top-row">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="logo" src="/horizontal-lockup.png" alt="Evidence Action" />
+            <img className="logo" src="/horizontal-lockup-reversed.png" alt="Evidence Action" />
             <span className="crumb">AI initiative tracker</span>
             <div className="who">
               <UserMenu email={signedInAs} links={[{ href: "/", label: "Request form" }]} signOut={!!signedInAs} />
@@ -72,6 +79,7 @@ export default function Tracker({ data, signedInAs }: { data: TrackerData; signe
           </nav>
         </div>
       </header>
+      <div className="foot" aria-hidden="true" />
       <main className="shell">
         <div className="statusbar" role="status">
           <span className={data.brainSource === "live" ? "on" : ""}>{data.brainSource === "live" ? "AI Team Brain: live" : `AI Team Brain: saved copy from ${data.asOf}`}</span>
@@ -79,12 +87,11 @@ export default function Tracker({ data, signedInAs }: { data: TrackerData; signe
         </div>
         {view === "overview" && <Overview items={items} pending={pending.length} go={go} />}
         {view === "board" && <Board items={items} countries={data.categories.country} onOpen={setOpenId} favs={favs} />}
-        {view === "matrix" && <Matrix items={items} onOpen={setOpenId} />}
+        {view === "connections" && <Connections items={items} onOpen={setOpenId} />}
         {view === "landscape" && <Landscape items={items} onOpen={setOpenId} />}
         {view === "digest" && <Digest data={data} items={items} />}
-        {view === "review" && <Review data={data} pending={pending} items={items} post={post} onOpen={setOpenId} />}
+        {view === "review" && <Review data={data} pending={pending} items={items} post={post} onOpen={setOpenId} lists={lists} me={signedInAs} onAdded={() => router.refresh()} />}
       </main>
-      <div className="foot" aria-hidden="true" />
       {open && <Drawer item={open} data={data} items={items} onClose={() => setOpenId(null)} onOpen={setOpenId} post={post} fav={favs.has(open.id)} onFav={() => toggleFav(open.id)} />}
     </>
   );
@@ -96,21 +103,24 @@ function Overview({ items, pending, go }: { items: Initiative[]; pending: number
   items.forEach((i) => { if (i.family) { const s = fams.get(i.family) ?? new Set(); s.add(i.region); fams.set(i.family, s); } });
   const cross = [...fams.values()].filter((s) => s.size > 1).length;
   const noOwner = items.filter((i) => i.stage !== "Idea" && !i.owner).length;
+  const regions = REGIONS.map((r) => ({ r, n: items.filter((i) => i.region === r).length })).filter((x) => x.n);
   return (
     <>
-      <p className="eyebrow">All regions</p>
-      <h1>AI initiative <strong>tracker</strong></h1>
-      <p className="lede">Every AI idea and project across India, Africa, Global and US/GRS teams, built on the AI Team Brain sheet and grouped by stage.</p>
+      <h1>AI work across Evidence Action</h1>
+      <p className="lede">{items.length} AI ideas and projects across India, Africa, Global and US/GRS, from the AI Team Brain sheet.</p>
       <h2>Needs attention</h2>
       <div className="grid">
         <button className="stat accent" onClick={() => go("review")}><div className="n">{pending}</div><div className="l">requests are waiting on a decision</div><span className="go">Decide now</span></button>
-        <button className="stat" onClick={() => go("landscape")}><div className="n">{cross}</div><div className="l">idea families are being built in more than one region</div><span className="go">Spot the overlap</span></button>
+        <button className="stat" onClick={() => go("connections")}><div className="n">{cross}</div><div className="l">idea families are being built in more than one region</div><span className="go">See who to ask</span></button>
         <button className="stat" onClick={() => go("board")}><div className="n">{noOwner}</div><div className="l">live projects have nobody accountable</div><span className="go">Assign owners</span></button>
       </div>
       <h2>Where things stand</h2>
-      <div className="grid">
-        <div className="stat"><div className="n">{items.length}</div><div className="l">initiatives in total</div></div>
-        {STAGES.map((s) => <div className="stat" key={s}><div className="n">{by(s)}</div><div className="l"><span className={`dot ${s.toLowerCase()}`} /> {s}</div></div>)}
+      <div className="standing">
+        <div className="bar" role="img" aria-label={STAGES.map((s) => `${by(s)} ${s.toLowerCase()}`).join(", ")}>
+          {STAGES.map((s) => by(s) > 0 && <span key={s} className={`bar-${s.toLowerCase()}`} style={{ flexGrow: by(s) }} title={`${s}: ${by(s)}`} />)}
+        </div>
+        <ul className="legend">{STAGES.map((s) => <li key={s}><span className={`dot ${s.toLowerCase()}`} /><strong>{by(s)}</strong> {s.toLowerCase()}</li>)}</ul>
+        <ul className="legend quiet">{regions.map(({ r, n }) => <li key={r}><span className={`reg ${regClass(r)}`}>{r}</span><strong>{n}</strong></li>)}</ul>
       </div>
     </>
   );
@@ -129,8 +139,7 @@ function Board({ items, countries, onOpen, favs }: { items: Initiative[]; countr
     (!q || `${i.title} ${i.description} ${i.team} ${i.owner ?? ""}`.toLowerCase().includes(q.toLowerCase())));
   return (
     <>
-      <p className="eyebrow">Initiatives</p>
-      <h1>The <strong>board</strong></h1>
+      <h1>Every initiative, by stage</h1>
       <div className="toolbar">
         <input className="input search-x" type="search" placeholder="Search initiatives, teams, owners" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
         <select className="select" value={region} onChange={(e) => setRegion(e.target.value)} aria-label="Region">
@@ -168,37 +177,6 @@ function Board({ items, countries, onOpen, favs }: { items: Initiative[]; countr
   );
 }
 
-function Matrix({ items, onOpen }: { items: Initiative[]; onOpen: (id: string) => void }) {
-  const [open, setOpen] = useState<string | null>(null); // the one cell shown in full
-  return (
-    <>
-      <p className="eyebrow">Matrix</p>
-      <h1>Stage by <strong>region</strong></h1>
-      <p className="lede">Where each initiative sits today. Open one to see its details.</p>
-      <div className="tablewrap"><table className="ls">
-        <thead><tr><th>Stage</th>{REGIONS.map((r) => <th key={r}>{r}</th>)}</tr></thead>
-        <tbody>
-          {STAGES.map((s) => (
-            <tr key={s}>
-              <td><div className="fam"><span className={`dot ${s.toLowerCase()}`} /> {s}</div><div className="meta">{items.filter((i) => i.stage === s).length} initiatives</div></td>
-              {REGIONS.map((r) => {
-                const list = items.filter((i) => i.stage === s && i.region === r), key = `${s}|${r}`, shown = open === key ? list : list.slice(0, 6);
-                return (
-                  <td key={r} data-label={r}>
-                    <div className="cellcount">{list.length}</div>
-                    {shown.map((i) => <button className="chip" key={i.id} onClick={() => onOpen(i.id)}>{i.title}</button>)}
-                    {list.length > shown.length && <button className="more" onClick={() => setOpen(key)}>Show {list.length - shown.length} more</button>}
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table></div>
-    </>
-  );
-}
-
 function Digest({ data, items }: { data: TrackerData; items: Initiative[] }) {
   const text = useMemo(() => digestText(data, items), [data, items]);
   const [copied, setCopied] = useState(false);
@@ -211,8 +189,7 @@ function Digest({ data, items }: { data: TrackerData; items: Initiative[] }) {
   };
   return (
     <>
-      <p className="eyebrow">Digest</p>
-      <h1>What&apos;s new and <strong>waiting</strong></h1>
+      <h1>What&apos;s new and waiting</h1>
       <div className="chips">
         <button onClick={copy}>{copied ? "Copied" : "Copy digest"}</button>
         <button onClick={download}>Download board as CSV</button>
@@ -231,8 +208,7 @@ function Landscape({ items, onOpen }: { items: Initiative[]; onOpen: (id: string
     .sort((a, b) => b.list.length - a.list.length);
   return (
     <>
-      <p className="eyebrow">Landscape</p>
-      <h1>Where the <strong>work is</strong></h1>
+      <h1>Where the work is</h1>
       <p className="lede">Idea families down the side, regions across the top. Families with work in several regions are the best places to share or reuse.</p>
       <div className="chips"><Switch checked={crossOnly} onChange={setCrossOnly}>Only families in more than one region</Switch></div>
       <div className="tablewrap"><table className="ls">
@@ -254,15 +230,24 @@ function Landscape({ items, onOpen }: { items: Initiative[]; onOpen: (id: string
   );
 }
 
-function Review({ data, pending, items, post, onOpen }: { data: TrackerData; pending: RequestItem[]; items: Initiative[]; post: (u: string, b: unknown, m?: string) => Promise<void>; onOpen: (id: string) => void }) {
-  const [tab, setTab] = useState<"todo" | "done">("todo");
+function Review({ data, pending, items, post, onOpen, lists, me, onAdded }: { data: TrackerData; pending: RequestItem[]; items: Initiative[]; post: (u: string, b: unknown, m?: string) => Promise<void>; onOpen: (id: string) => void; lists: { teams: string[]; countries: string[] }; me?: string; onAdded: () => void }) {
+  const [tab, setTab] = useState<"todo" | "done">("todo"), [adding, setAdding] = useState(false);
   const decided = data.requests.filter((r) => data.decisions[r.id]);
   const list = tab === "todo" ? pending : decided;
   return (
     <>
-      <p className="eyebrow">Review queue</p>
-      <h1>Requests to <strong>review</strong></h1>
-      <p className="lede">Requests sent through the request form, newest first. Approving one puts it on the board as an idea with an owner and an effort level.</p>
+      <div className="headrow">
+        <h1>Requests to review</h1>
+        {data.storeReady && <button className="btn primary" aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? "Close the form" : "Add a request"}</button>}
+      </div>
+      <p className="lede">Newest first. Approving one puts it on the board as an idea with an owner and an effort level.</p>
+      {adding && (
+        <section className="panel addpanel" aria-label="Add a request">
+          <h2>Add a request</h2>
+          <p className="note">For requests that came in by Slack, email or a meeting. Put in the requester&apos;s email so the record shows who asked.</p>
+          <RequestForm teams={lists.teams} countries={lists.countries} email={me} domain={me?.split("@")[1] ?? "evidenceaction.org"} canSave={data.storeReady} onBehalf onSent={() => { setTab("todo"); onAdded(); }} />
+        </section>
+      )}
       {data.requestsSource === "none" && <p className="banner">No requests are being stored yet. Add DATABASE_URL and run npm run db:setup so the site's request form can save requests.</p>}
       {data.storeError && <p className="banner">Saved decisions couldn&apos;t be loaded, so every request looks pending and saving is off to avoid overwriting past decisions. Refresh to try again.</p>}
       {!data.storeReady && !data.storeError && data.requestsSource !== "none" && <p className="banner">Saving isn&apos;t set up yet, so decisions can&apos;t be recorded. Add a Postgres database in Vercel to turn this on.</p>}
@@ -385,7 +370,7 @@ function Drawer({ item, data, items, onClose, onOpen, post, fav, onFav }: { item
         {data.storeReady && <p className="note">Click the selected option again to go back to the AI Team Brain&apos;s value.</p>}
         {err && <p className="err" role="status">{err}</p>}
         {links.length > 0 && <><h2 className="sub">Sources</h2>{links.map((s) => <a key={s.url} className="rel" href={s.url} target="_blank" rel="noopener noreferrer">{s.title}</a>)}</>}
-        {related.length > 0 && <><h2 className="sub">Similar work</h2>{related.map((r) => <button key={r.item.id} className="rel" onClick={() => onOpen(r.item.id)}>{r.item.title} <span className="meta">· {r.item.region}, {r.item.stage.toLowerCase()}</span></button>)}</>}
+        {related.length > 0 && <><h2 className="sub">Similar work</h2>{related.map((r) => <button key={r.item.id} className="rel" onClick={() => onOpen(r.item.id)}>{r.item.title}<span className="meta">{r.item.team}, {r.item.stage.toLowerCase()}{r.item.owner ? `. Ask ${r.item.owner}` : ""}</span></button>)}</>}
         {sameFamily.length > 0 && <><h2 className="sub">Also in {item.family}</h2>{sameFamily.map((r) => <button key={r.id} className="rel" onClick={() => onOpen(r.id)}>{r.title} <span className="meta">· {r.region}</span></button>)}</>}
       </aside>
     </div>

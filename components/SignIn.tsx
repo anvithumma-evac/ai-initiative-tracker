@@ -12,7 +12,7 @@ export default function SignIn({ error }: { error?: string }) {
     <>
       <header className="top"><div className="top-inner"><div className="top-row">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="logo" src="/horizontal-lockup.png" alt="Evidence Action" />
+        <img className="logo" src="/horizontal-lockup-reversed.png" alt="Evidence Action" />
         <span className="crumb">AI initiative tracker</span>
         <div className="who"><a className="close" href="/">Request form</a></div>
       </div></div></header>
